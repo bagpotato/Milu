@@ -1,0 +1,9 @@
+# Artefactos de compilación de Rust / Cargo
+/target/
+**/*.rs.bk
+*.pdb
+
+# Ejecutables locales y configuración de usuario en tiempo de ejecución
+*.exe
+*.msi
+config.json
