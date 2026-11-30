@@ -249,7 +249,7 @@ impl TrayIcon {
         nid.uCallbackMessage = WM_TRAY_ICON;
         nid.hIcon = self.hicon;
 
-        let tip = format!("Gato ({}) - Clic derecho para opciones", skin.display_name());
+        let tip = format!("Milu ({}) - Clic derecho para opciones", skin.display_name());
         let wide_tip = to_wide(&tip);
         let copy_len = wide_tip.len().min(nid.szTip.len());
         nid.szTip[..copy_len].copy_from_slice(&wide_tip[..copy_len]);
@@ -712,7 +712,7 @@ impl AppState {
                 self.pet.behavior,
                 BehaviorState::Sleeping | BehaviorState::GoingToBed
             ) {
-                "Despertar al gato"
+                "Despertar a Milu"
             } else {
                 "Mandar a la cama a dormir"
             };
@@ -722,8 +722,8 @@ impl AppState {
                 AppendMenuW(menu, flags, id, w.as_ptr());
             };
 
-            append(CMD_SKIN_BLACK, black_flags, "Gato Negro");
-            append(CMD_SKIN_WHITE, white_flags, "Gato Blanco");
+            append(CMD_SKIN_BLACK, black_flags, "Milu Negro");
+            append(CMD_SKIN_WHITE, white_flags, "Milu Blanco");
             AppendMenuW(menu, MF_SEPARATOR, 0, null());
             append(CMD_GO_EAT, MF_STRING, "Llamar a comer (rellenar cuenco)");
             append(CMD_GO_SCRATCH, MF_STRING, "Ir a rascar el rascador");
@@ -1177,17 +1177,22 @@ pub fn run_app() -> Result<(), String> {
 
     unsafe {
         let hinstance = GetModuleHandleW(null());
-        let cat_class = to_wide("GatoTaskbarPetWindow");
-        let prop_class = to_wide("GatoTaskbarPropWindow");
-        let title = to_wide("Gato");
-        let bed_title = to_wide("GatoCama");
-        let bowls_title = to_wide("GatoCuencos");
-        let scratcher_title = to_wide("GatoRascador");
+        let cat_class = to_wide("MiluTaskbarPetWindow");
+        let prop_class = to_wide("MiluTaskbarPropWindow");
+        let title = to_wide("Milu");
+        let bed_title = to_wide("MiluCama");
+        let bowls_title = to_wide("MiluCuencos");
+        let scratcher_title = to_wide("MiluRascador");
 
-        let prev_hwnd = FindWindowW(cat_class.as_ptr(), null());
-        if !prev_hwnd.is_null() {
-            PostMessageW(prev_hwnd, WM_CLOSE, 0, 0);
-            std::thread::sleep(std::time::Duration::from_millis(80));
+        let legacy_class = to_wide("GatoTaskbarPetWindow");
+        for prev_hwnd in [
+            FindWindowW(cat_class.as_ptr(), null()),
+            FindWindowW(legacy_class.as_ptr(), null()),
+        ] {
+            if !prev_hwnd.is_null() {
+                PostMessageW(prev_hwnd, WM_CLOSE, 0, 0);
+                std::thread::sleep(std::time::Duration::from_millis(80));
+            }
         }
 
         let hand_cursor = LoadCursorW(null_mut(), IDC_HAND);

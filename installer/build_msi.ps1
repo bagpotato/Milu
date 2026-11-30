@@ -6,7 +6,7 @@ $ErrorActionPreference = "Stop"
 
 $RootDir = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $ProductVersion = "0.1.0"
-$MsiName = "Gato-$ProductVersion-x64.msi"
+$MsiName = "Milu-$ProductVersion-x64.msi"
 $MsiOutPath = Join-Path $RootDir $MsiName
 
 Push-Location $RootDir
@@ -25,30 +25,30 @@ try {
         throw "cargo build --release failed with exit code $cargoExit"
     }
 
-    $ExePath = Join-Path $RootDir "target\release\gato.exe"
+    $ExePath = Join-Path $RootDir "target\release\milu.exe"
     if (-not (Test-Path $ExePath)) {
         throw "Expected binary not found at $ExePath"
     }
 
-    Write-Host "[2/4] Running self-check on gato.exe..." -ForegroundColor Cyan
+    Write-Host "[2/4] Running self-check on milu.exe..." -ForegroundColor Cyan
     & $ExePath --check
     if ($LASTEXITCODE -ne 0) {
-        throw "gato.exe --check failed with exit code $LASTEXITCODE"
+        throw "milu.exe --check failed with exit code $LASTEXITCODE"
     }
 
-    $WorkDir = Join-Path ([System.IO.Path]::GetTempPath()) ("gato_msi_" + [Guid]::NewGuid().ToString("N"))
+    $WorkDir = Join-Path ([System.IO.Path]::GetTempPath()) ("milu_msi_" + [Guid]::NewGuid().ToString("N"))
     New-Item -ItemType Directory -Path $WorkDir -Force | Out-Null
 
     try {
-        $IcoPath = Join-Path $WorkDir "gato.ico"
-        $CabPath = Join-Path $WorkDir "gato.cab"
-        $DdfPath = Join-Path $WorkDir "gato.ddf"
+        $IcoPath = Join-Path $WorkDir "milu.ico"
+        $CabPath = Join-Path $WorkDir "milu.cab"
+        $DdfPath = Join-Path $WorkDir "milu.ddf"
 
         Write-Host "[3/4] Generating icon and compressed cabinet (makecab.exe)..." -ForegroundColor Cyan
 
         $DdfContent = @"
 .OPTION EXPLICIT
-.Set CabinetNameTemplate=gato.cab
+.Set CabinetNameTemplate=milu.cab
 .Set DiskDirectoryTemplate=$WorkDir
 .Set InfFileName=$WorkDir\setup.inf
 .Set RptFileName=$WorkDir\setup.rpt
@@ -56,7 +56,7 @@ try {
 .Set Cabinet=ON
 .Set Compress=ON
 .Set MaxDiskSize=0
-"$ExePath" gato.exe
+"$ExePath" milu.exe
 "@
         [System.IO.File]::WriteAllText($DdfPath, $DdfContent, [System.Text.Encoding]::ASCII)
 
@@ -81,7 +81,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
 
-public static class GatoMsiBuilder
+public static class MiluMsiBuilder
 {
     private static readonly IntPtr MSIDBOPEN_CREATEDIRECT = new IntPtr(4);
     private const uint VT_I2 = 2;
@@ -382,56 +382,56 @@ public static class GatoMsiBuilder
             // Property table
             InsertRow(hDb, "INSERT INTO `Property` (`Property`, `Value`) VALUES (?, ?)", "ProductCode", productCode);
             InsertRow(hDb, "INSERT INTO `Property` (`Property`, `Value`) VALUES (?, ?)", "UpgradeCode", upgradeCode);
-            InsertRow(hDb, "INSERT INTO `Property` (`Property`, `Value`) VALUES (?, ?)", "ProductName", "Gato");
+            InsertRow(hDb, "INSERT INTO `Property` (`Property`, `Value`) VALUES (?, ?)", "ProductName", "Milu");
             InsertRow(hDb, "INSERT INTO `Property` (`Property`, `Value`) VALUES (?, ?)", "ProductVersion", productVersion);
-            InsertRow(hDb, "INSERT INTO `Property` (`Property`, `Value`) VALUES (?, ?)", "Manufacturer", "Gato");
+            InsertRow(hDb, "INSERT INTO `Property` (`Property`, `Value`) VALUES (?, ?)", "Manufacturer", "bagpotato");
             InsertRow(hDb, "INSERT INTO `Property` (`Property`, `Value`) VALUES (?, ?)", "ProductLanguage", "1033");
             InsertRow(hDb, "INSERT INTO `Property` (`Property`, `Value`) VALUES (?, ?)", "ALLUSERS", "2");
             InsertRow(hDb, "INSERT INTO `Property` (`Property`, `Value`) VALUES (?, ?)", "MSIINSTALLPERUSER", "1");
             InsertRow(hDb, "INSERT INTO `Property` (`Property`, `Value`) VALUES (?, ?)", "LIMITUI", "1");
-            InsertRow(hDb, "INSERT INTO `Property` (`Property`, `Value`) VALUES (?, ?)", "ARPPRODUCTICON", "GatoIcon.ico");
+            InsertRow(hDb, "INSERT INTO `Property` (`Property`, `Value`) VALUES (?, ?)", "ARPPRODUCTICON", "MiluIcon.ico");
             InsertRow(hDb, "INSERT INTO `Property` (`Property`, `Value`) VALUES (?, ?)", "ARPNOMODIFY", "1");
             InsertRow(hDb, "INSERT INTO `Property` (`Property`, `Value`) VALUES (?, ?)", "SecureCustomProperties", "OLDPRODUCTS");
 
-            // Directory table (per-user %LocalAppData%\Programs\Gato + Start Menu + Desktop)
+            // Directory table (per-user %LocalAppData%\Programs\Milu + Start Menu + Desktop)
             InsertRow(hDb, "INSERT INTO `Directory` (`Directory`, `Directory_Parent`, `DefaultDir`) VALUES (?, ?, ?)", "TARGETDIR", null, "SourceDir");
             InsertRow(hDb, "INSERT INTO `Directory` (`Directory`, `Directory_Parent`, `DefaultDir`) VALUES (?, ?, ?)", "LocalAppDataFolder", "TARGETDIR", ".");
-            InsertRow(hDb, "INSERT INTO `Directory` (`Directory`, `Directory_Parent`, `DefaultDir`) VALUES (?, ?, ?)", "GatoProgramsDir", "LocalAppDataFolder", "Programs");
-            InsertRow(hDb, "INSERT INTO `Directory` (`Directory`, `Directory_Parent`, `DefaultDir`) VALUES (?, ?, ?)", "INSTALLDIR", "GatoProgramsDir", "Gato");
+            InsertRow(hDb, "INSERT INTO `Directory` (`Directory`, `Directory_Parent`, `DefaultDir`) VALUES (?, ?, ?)", "MiluProgramsDir", "LocalAppDataFolder", "Programs");
+            InsertRow(hDb, "INSERT INTO `Directory` (`Directory`, `Directory_Parent`, `DefaultDir`) VALUES (?, ?, ?)", "INSTALLDIR", "MiluProgramsDir", "Milu");
             InsertRow(hDb, "INSERT INTO `Directory` (`Directory`, `Directory_Parent`, `DefaultDir`) VALUES (?, ?, ?)", "ProgramMenuFolder", "TARGETDIR", ".");
             InsertRow(hDb, "INSERT INTO `Directory` (`Directory`, `Directory_Parent`, `DefaultDir`) VALUES (?, ?, ?)", "DesktopFolder", "TARGETDIR", ".");
 
             // Component table
             InsertRow(hDb, "INSERT INTO `Component` (`Component`, `ComponentId`, `Directory_`, `Attributes`, `Condition`, `KeyPath`) VALUES (?, ?, ?, ?, ?, ?)",
-                "MainComponent", "{B4C21D10-5E7F-4A28-9B31-0D5E4C8A1001}", "INSTALLDIR", 256, null, "gato.exe");
+                "MainComponent", "{B4C21D10-5E7F-4A28-9B31-0D5E4C8A1001}", "INSTALLDIR", 256, null, "milu.exe");
             InsertRow(hDb, "INSERT INTO `Component` (`Component`, `ComponentId`, `Directory_`, `Attributes`, `Condition`, `KeyPath`) VALUES (?, ?, ?, ?, ?, ?)",
                 "ShortcutsComponent", "{B4C21D10-5E7F-4A28-9B31-0D5E4C8A1002}", "INSTALLDIR", 4, null, "RegShortcutKey");
 
             // Feature & FeatureComponents
             InsertRow(hDb, "INSERT INTO `Feature` (`Feature`, `Feature_Parent`, `Title`, `Description`, `Display`, `Level`, `Directory_`, `Attributes`) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                "MainFeature", null, "Gato", "Windows Taskbar Virtual Cat Pet", 1, 1, "INSTALLDIR", 0);
+                "MainFeature", null, "Milu", "Windows Taskbar Virtual Cat Pet", 1, 1, "INSTALLDIR", 0);
             InsertRow(hDb, "INSERT INTO `FeatureComponents` (`Feature_`, `Component_`) VALUES (?, ?)", "MainFeature", "MainComponent");
             InsertRow(hDb, "INSERT INTO `FeatureComponents` (`Feature_`, `Component_`) VALUES (?, ?)", "MainFeature", "ShortcutsComponent");
 
             // File & Media & Embedded Cabinet Stream
             InsertRow(hDb, "INSERT INTO `File` (`File`, `Component_`, `FileName`, `FileSize`, `Version`, `Language`, `Attributes`, `Sequence`) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                "gato.exe", "MainComponent", "gato.exe", exeSize, null, null, 512, 1);
+                "milu.exe", "MainComponent", "milu.exe", exeSize, null, null, 512, 1);
             InsertRow(hDb, "INSERT INTO `Media` (`DiskId`, `LastSequence`, `DiskPrompt`, `Cabinet`, `VolumeLabel`, `Source`) VALUES (?, ?, ?, ?, ?, ?)",
-                1, 1, null, "#gato.cab", null, null);
-            InsertStreamRow(hDb, "INSERT INTO `_Streams` (`Name`, `Data`) VALUES (?, ?)", "gato.cab", cabPath);
+                1, 1, null, "#milu.cab", null, null);
+            InsertStreamRow(hDb, "INSERT INTO `_Streams` (`Name`, `Data`) VALUES (?, ?)", "milu.cab", cabPath);
 
             // Icon stream
-            InsertStreamRow(hDb, "INSERT INTO `Icon` (`Name`, `Data`) VALUES (?, ?)", "GatoIcon.ico", icoPath);
+            InsertStreamRow(hDb, "INSERT INTO `Icon` (`Name`, `Data`) VALUES (?, ?)", "MiluIcon.ico", icoPath);
 
             // Shortcuts (Start Menu & Desktop)
             InsertRow(hDb, "INSERT INTO `Shortcut` (`Shortcut`, `Directory_`, `Name`, `Component_`, `Target`, `Arguments`, `Description`, `Hotkey`, `Icon_`, `IconIndex`, `ShowCmd`, `WkDir`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                "StartMenuShortcut", "ProgramMenuFolder", "Gato", "ShortcutsComponent", "[#gato.exe]", null, "Windows Taskbar Virtual Cat Pet", null, "GatoIcon.ico", 0, 1, "INSTALLDIR");
+                "StartMenuShortcut", "ProgramMenuFolder", "Milu", "ShortcutsComponent", "[#milu.exe]", null, "Windows Taskbar Virtual Cat Pet", null, "MiluIcon.ico", 0, 1, "INSTALLDIR");
             InsertRow(hDb, "INSERT INTO `Shortcut` (`Shortcut`, `Directory_`, `Name`, `Component_`, `Target`, `Arguments`, `Description`, `Hotkey`, `Icon_`, `IconIndex`, `ShowCmd`, `WkDir`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                "DesktopShortcut", "DesktopFolder", "Gato", "ShortcutsComponent", "[#gato.exe]", null, "Windows Taskbar Virtual Cat Pet", null, "GatoIcon.ico", 0, 1, "INSTALLDIR");
+                "DesktopShortcut", "DesktopFolder", "Milu", "ShortcutsComponent", "[#milu.exe]", null, "Windows Taskbar Virtual Cat Pet", null, "MiluIcon.ico", 0, 1, "INSTALLDIR");
 
             // Registry keypath for ShortcutsComponent (HKCU)
             InsertRow(hDb, "INSERT INTO `Registry` (`Registry`, `Root`, `Key`, `Name`, `Value`, `Component_`) VALUES (?, ?, ?, ?, ?, ?)",
-                "RegShortcutKey", 1, "Software\\Gato", "Installed", "#1", "ShortcutsComponent");
+                "RegShortcutKey", 1, "Software\\Milu", "Installed", "#1", "ShortcutsComponent");
 
             // Clean up runtime config.json and folder on uninstall
             InsertRow(hDb, "INSERT INTO `RemoveFile` (`FileKey`, `Component_`, `FileName`, `DirProperty`, `InstallMode`) VALUES (?, ?, ?, ?, ?)",
@@ -443,9 +443,9 @@ public static class GatoMsiBuilder
             InsertRow(hDb, "INSERT INTO `Upgrade` (`UpgradeCode`, `VersionMin`, `VersionMax`, `Language`, `Attributes`, `Remove`, `ActionProperty`) VALUES (?, ?, ?, ?, ?, ?, ?)",
                 upgradeCode, "0.0.0", productVersion, null, 256, null, "OLDPRODUCTS");
 
-            // CustomAction to auto-launch Gato after interactive install
+            // CustomAction to auto-launch Milu after interactive install
             InsertRow(hDb, "INSERT INTO `CustomAction` (`Action`, `Type`, `Source`, `Target`) VALUES (?, ?, ?, ?)",
-                "LaunchGato", 226, "INSTALLDIR", "[#gato.exe]");
+                "LaunchMilu", 226, "INSTALLDIR", "[#milu.exe]");
 
             // InstallExecuteSequence
             object[,] execSeq = new object[,]
@@ -472,7 +472,7 @@ public static class GatoMsiBuilder
                 { "PublishProduct", null, 6400 },
                 { "InstallFinalize", null, 6600 },
                 { "RemoveExistingProducts", "OLDPRODUCTS", 6700 },
-                { "LaunchGato", "NOT Installed AND NOT REMOVE AND UILevel >= 3", 6800 }
+                { "LaunchMilu", "NOT Installed AND NOT REMOVE AND UILevel >= 3", 6800 }
             };
             for (int i = 0; i < execSeq.GetLength(0); i++)
             {
@@ -519,10 +519,10 @@ public static class GatoMsiBuilder
                 Check(MsiGetSummaryInformationW(hDb, null, 20, out hSum), "MsiGetSummaryInformationW");
                 Check(MsiSummaryInfoSetPropertyW(hSum, PID_CODEPAGE, VT_I2, 1252, IntPtr.Zero, null), "PID_CODEPAGE");
                 Check(MsiSummaryInfoSetPropertyW(hSum, PID_TITLE, VT_LPSTR, 0, IntPtr.Zero, "Installation Database"), "PID_TITLE");
-                Check(MsiSummaryInfoSetPropertyW(hSum, PID_SUBJECT, VT_LPSTR, 0, IntPtr.Zero, "Gato - Taskbar Virtual Cat Pet"), "PID_SUBJECT");
-                Check(MsiSummaryInfoSetPropertyW(hSum, PID_AUTHOR, VT_LPSTR, 0, IntPtr.Zero, "Gato"), "PID_AUTHOR");
+                Check(MsiSummaryInfoSetPropertyW(hSum, PID_SUBJECT, VT_LPSTR, 0, IntPtr.Zero, "Milu - Taskbar Virtual Cat Pet"), "PID_SUBJECT");
+                Check(MsiSummaryInfoSetPropertyW(hSum, PID_AUTHOR, VT_LPSTR, 0, IntPtr.Zero, "bagpotato"), "PID_AUTHOR");
                 Check(MsiSummaryInfoSetPropertyW(hSum, PID_KEYWORDS, VT_LPSTR, 0, IntPtr.Zero, "Installer, MSI, Virtual Pet, Rust"), "PID_KEYWORDS");
-                Check(MsiSummaryInfoSetPropertyW(hSum, PID_COMMENTS, VT_LPSTR, 0, IntPtr.Zero, "Installs Gato desktop taskbar virtual pet."), "PID_COMMENTS");
+                Check(MsiSummaryInfoSetPropertyW(hSum, PID_COMMENTS, VT_LPSTR, 0, IntPtr.Zero, "Installs Milu desktop taskbar virtual pet."), "PID_COMMENTS");
                 Check(MsiSummaryInfoSetPropertyW(hSum, PID_TEMPLATE, VT_LPSTR, 0, IntPtr.Zero, "x64;1033"), "PID_TEMPLATE");
                 Check(MsiSummaryInfoSetPropertyW(hSum, PID_REVNUMBER, VT_LPSTR, 0, IntPtr.Zero, packageCode), "PID_REVNUMBER");
                 Check(MsiSummaryInfoSetPropertyW(hSum, PID_PAGECOUNT, VT_I4, 500, IntPtr.Zero, null), "PID_PAGECOUNT");
@@ -547,8 +547,8 @@ public static class GatoMsiBuilder
 '@
 
         Add-Type -TypeDefinition $CSharpSource -Language CSharp
-        [GatoMsiBuilder]::WriteCatIcon($IcoPath)
-        [GatoMsiBuilder]::Build($MsiOutPath, $ExePath, $CabPath, $IcoPath, $ProductVersion)
+        [MiluMsiBuilder]::WriteCatIcon($IcoPath)
+        [MiluMsiBuilder]::Build($MsiOutPath, $ExePath, $CabPath, $IcoPath, $ProductVersion)
 
         $msiFile = Get-Item $MsiOutPath
         Write-Host ("Created {0} ({1} bytes)" -f $msiFile.FullName, $msiFile.Length) -ForegroundColor Green

@@ -28,7 +28,7 @@ fn main() {
     }
 
     if let Err(err) = win_app::run_app() {
-        eprintln!("Error al iniciar Gato: {err}");
+        eprintln!("Error al iniciar Milu: {err}");
         std::process::exit(1);
     }
 }

@@ -1,8 +1,8 @@
-# Gato — Windows Taskbar Virtual Cat Pet (Rust)
+# Milu — Windows Taskbar Virtual Cat Pet (Rust)
 
 A lightweight, native Windows desktop virtual pet written entirely in **Rust** using the Win32 API (`windows-sys`), rendered at **60 FPS** with true per-pixel transparency on top of the taskbar and open windows.
 
-![Gato Demo](assets/demo.gif)
+![Milu Demo](assets/demo.gif)
 
 ---
 
@@ -50,7 +50,7 @@ cargo run --release
 
 # Build an optimized windowless executable
 cargo build --release
-.\target\release\gato.exe
+.\target\release\milu.exe
 
 # Quick headless self-check (sprites, physics, taskbar & DWM)
 cargo run --release -- --check
@@ -58,7 +58,7 @@ cargo run --release -- --check
 
 ### Windows Installer (`.msi`)
 
-You can install Gato using `Gato-0.1.0-x64.msi` (per-user installation in `%LocalAppData%\Programs\Gato`, no admin rights required, creates Start Menu & Desktop shortcuts), or build the `.msi` directly from source on Windows:
+You can install Milu using `Milu-0.1.0-x64.msi` (per-user installation in `%LocalAppData%\Programs\Milu`, no admin rights required, creates Start Menu & Desktop shortcuts), or build the `.msi` directly from source on Windows:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\installer\build_msi.ps1

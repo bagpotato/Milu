@@ -1,8 +1,8 @@
 [package]
-name = "gato"
+name = "milu"
 version = "0.1.0"
 edition = "2021"
-description = "Mascota virtual de escritorio (gato negro y blanco) sobre la barra de tareas de Windows en Rust"
+description = "Milu — Mascota virtual de escritorio (gato negro y blanco) sobre la barra de tareas de Windows en Rust"
 
 [dependencies]
 windows-sys = { version = "=0.61.2", features = [

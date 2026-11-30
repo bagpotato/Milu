@@ -25,16 +25,16 @@ impl CatSkin {
 
     pub fn from_str(value: &str) -> Option<Self> {
         match value.trim().to_ascii_lowercase().as_str() {
-            "black" | "negro" => Some(CatSkin::Black),
-            "white" | "blanco" => Some(CatSkin::White),
+            "black" | "negro" | "milu negro" => Some(CatSkin::Black),
+            "white" | "blanco" | "milu blanco" => Some(CatSkin::White),
             _ => None,
         }
     }
 
     pub fn display_name(self) -> &'static str {
         match self {
-            CatSkin::Black => "Gato Negro",
-            CatSkin::White => "Gato Blanco",
+            CatSkin::Black => "Milu Negro",
+            CatSkin::White => "Milu Blanco",
         }
     }
 }
