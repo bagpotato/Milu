@@ -1,18 +1,38 @@
 use std::fs;
 use std::path::PathBuf;
 
-/// Aspecto visual disponible para la mascota.
+/// Color y patrón de pelaje disponible para Milu.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CatSkin {
     Black,
     White,
+    Orange,
+    Gray,
+    Calico,
+    Siamese,
+    Tuxedo,
 }
 
 impl CatSkin {
+    pub const ALL: [CatSkin; 7] = [
+        CatSkin::Black,
+        CatSkin::White,
+        CatSkin::Orange,
+        CatSkin::Gray,
+        CatSkin::Calico,
+        CatSkin::Siamese,
+        CatSkin::Tuxedo,
+    ];
+
     pub fn toggle(self) -> Self {
         match self {
             CatSkin::Black => CatSkin::White,
-            CatSkin::White => CatSkin::Black,
+            CatSkin::White => CatSkin::Orange,
+            CatSkin::Orange => CatSkin::Gray,
+            CatSkin::Gray => CatSkin::Calico,
+            CatSkin::Calico => CatSkin::Siamese,
+            CatSkin::Siamese => CatSkin::Tuxedo,
+            CatSkin::Tuxedo => CatSkin::Black,
         }
     }
 
@@ -20,6 +40,11 @@ impl CatSkin {
         match self {
             CatSkin::Black => "black",
             CatSkin::White => "white",
+            CatSkin::Orange => "orange",
+            CatSkin::Gray => "gray",
+            CatSkin::Calico => "calico",
+            CatSkin::Siamese => "siamese",
+            CatSkin::Tuxedo => "tuxedo",
         }
     }
 
@@ -27,14 +52,239 @@ impl CatSkin {
         match value.trim().to_ascii_lowercase().as_str() {
             "black" | "negro" | "milu negro" => Some(CatSkin::Black),
             "white" | "blanco" | "milu blanco" => Some(CatSkin::White),
+            "orange" | "naranja" | "milu naranja" => Some(CatSkin::Orange),
+            "gray" | "grey" | "gris" | "milu gris" => Some(CatSkin::Gray),
+            "calico" | "tricolor" | "milu tricolor" => Some(CatSkin::Calico),
+            "siamese" | "siames" | "milu siames" => Some(CatSkin::Siamese),
+            "tuxedo" | "esmoquin" | "milu esmoquin" => Some(CatSkin::Tuxedo),
             _ => None,
         }
     }
 
+    #[allow(dead_code)]
     pub fn display_name(self) -> &'static str {
         match self {
             CatSkin::Black => "Milu Negro",
             CatSkin::White => "Milu Blanco",
+            CatSkin::Orange => "Milu Naranja Atigrado",
+            CatSkin::Gray => "Milu Gris Azulado",
+            CatSkin::Calico => "Milu Tricolor (Calicó)",
+            CatSkin::Siamese => "Milu Siamés",
+            CatSkin::Tuxedo => "Milu Esmoquin",
+        }
+    }
+
+    #[allow(dead_code)]
+    pub fn short_label(self) -> &'static str {
+        match self {
+            CatSkin::Black => "Negro",
+            CatSkin::White => "Blanco",
+            CatSkin::Orange => "Naranja",
+            CatSkin::Gray => "Gris",
+            CatSkin::Calico => "Tricolor",
+            CatSkin::Siamese => "Siamés",
+            CatSkin::Tuxedo => "Esmoquin",
+        }
+    }
+}
+
+/// Color de ojos personalizable (o por defecto según el pelaje).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EyeColor {
+    Default,
+    Amber,
+    Blue,
+    Green,
+    Heterochromia,
+}
+
+impl EyeColor {
+    pub const ALL: [EyeColor; 5] = [
+        EyeColor::Default,
+        EyeColor::Amber,
+        EyeColor::Blue,
+        EyeColor::Green,
+        EyeColor::Heterochromia,
+    ];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            EyeColor::Default => "default",
+            EyeColor::Amber => "amber",
+            EyeColor::Blue => "blue",
+            EyeColor::Green => "green",
+            EyeColor::Heterochromia => "heterochromia",
+        }
+    }
+
+    pub fn from_str(value: &str) -> Option<Self> {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "default" | "por defecto" => Some(EyeColor::Default),
+            "amber" | "ambar" => Some(EyeColor::Amber),
+            "blue" | "azul" => Some(EyeColor::Blue),
+            "green" | "verde" => Some(EyeColor::Green),
+            "heterochromia" | "heterocromia" => Some(EyeColor::Heterochromia),
+            _ => None,
+        }
+    }
+
+    #[allow(dead_code)]
+    pub fn display_name(self) -> &'static str {
+        match self {
+            EyeColor::Default => "Por defecto del pelaje",
+            EyeColor::Amber => "Ámbar Dorado",
+            EyeColor::Blue => "Azul Cielo",
+            EyeColor::Green => "Verde Esmeralda",
+            EyeColor::Heterochromia => "Heterocromía (Azul / Ámbar)",
+        }
+    }
+
+    #[allow(dead_code)]
+    pub fn short_label(self) -> &'static str {
+        match self {
+            EyeColor::Default => "Natural",
+            EyeColor::Amber => "Ámbar",
+            EyeColor::Blue => "Azul",
+            EyeColor::Green => "Verde",
+            EyeColor::Heterochromia => "Heterocromía",
+        }
+    }
+}
+
+/// Forma física / complexión corporal de Milu.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BodyBuild {
+    Slim,
+    Normal,
+    Chubby,
+    Fluffy,
+}
+
+impl BodyBuild {
+    pub const ALL: [BodyBuild; 4] = [
+        BodyBuild::Slim,
+        BodyBuild::Normal,
+        BodyBuild::Chubby,
+        BodyBuild::Fluffy,
+    ];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            BodyBuild::Slim => "slim",
+            BodyBuild::Normal => "normal",
+            BodyBuild::Chubby => "chubby",
+            BodyBuild::Fluffy => "fluffy",
+        }
+    }
+
+    pub fn from_str(value: &str) -> Option<Self> {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "slim" | "esbelto" | "delgado" => Some(BodyBuild::Slim),
+            "normal" => Some(BodyBuild::Normal),
+            "chubby" | "gordito" | "chonky" => Some(BodyBuild::Chubby),
+            "fluffy" | "peludo" | "esponjoso" => Some(BodyBuild::Fluffy),
+            _ => None,
+        }
+    }
+
+    #[allow(dead_code)]
+    pub fn display_name(self) -> &'static str {
+        match self {
+            BodyBuild::Slim => "Esbelto y Ágil",
+            BodyBuild::Normal => "Normal",
+            BodyBuild::Chubby => "Gordito (Chonky)",
+            BodyBuild::Fluffy => "Peludo / Esponjoso",
+        }
+    }
+
+    #[allow(dead_code)]
+    pub fn short_label(self) -> &'static str {
+        match self {
+            BodyBuild::Slim => "Esbelto",
+            BodyBuild::Normal => "Normal",
+            BodyBuild::Chubby => "Gordito",
+            BodyBuild::Fluffy => "Peludo",
+        }
+    }
+}
+
+/// Gorros y trajes de todas las temporadas del año (incluyendo el Gorro Cóptero).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CatAccessory {
+    None,
+    PropellerHat,
+    SpringFlower,
+    SummerSunglasses,
+    AutumnScarf,
+    WinterSanta,
+    HalloweenWitch,
+    PartyCrown,
+}
+
+impl CatAccessory {
+    pub const ALL: [CatAccessory; 8] = [
+        CatAccessory::None,
+        CatAccessory::PropellerHat,
+        CatAccessory::SpringFlower,
+        CatAccessory::SummerSunglasses,
+        CatAccessory::AutumnScarf,
+        CatAccessory::WinterSanta,
+        CatAccessory::HalloweenWitch,
+        CatAccessory::PartyCrown,
+    ];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            CatAccessory::None => "none",
+            CatAccessory::PropellerHat => "propeller_hat",
+            CatAccessory::SpringFlower => "spring_flower",
+            CatAccessory::SummerSunglasses => "summer_sunglasses",
+            CatAccessory::AutumnScarf => "autumn_scarf",
+            CatAccessory::WinterSanta => "winter_santa",
+            CatAccessory::HalloweenWitch => "halloween_witch",
+            CatAccessory::PartyCrown => "party_crown",
+        }
+    }
+
+    pub fn from_str(value: &str) -> Option<Self> {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "none" | "ninguno" => Some(CatAccessory::None),
+            "propeller_hat" | "gorro_coptero" | "coptero" => Some(CatAccessory::PropellerHat),
+            "spring_flower" | "primavera" | "flores" => Some(CatAccessory::SpringFlower),
+            "summer_sunglasses" | "verano" | "gafas" => Some(CatAccessory::SummerSunglasses),
+            "autumn_scarf" | "otono" | "bufanda" => Some(CatAccessory::AutumnScarf),
+            "winter_santa" | "invierno" | "navidad" => Some(CatAccessory::WinterSanta),
+            "halloween_witch" | "halloween" | "brujo" => Some(CatAccessory::HalloweenWitch),
+            "party_crown" | "corona" | "rey" => Some(CatAccessory::PartyCrown),
+            _ => None,
+        }
+    }
+
+    #[allow(dead_code)]
+    pub fn display_name(self) -> &'static str {
+        match self {
+            CatAccessory::None => "Sin gorro ni traje",
+            CatAccessory::PropellerHat => "Gorro Cóptero (hélice giratoria)",
+            CatAccessory::SpringFlower => "Primavera: Corona de Flores",
+            CatAccessory::SummerSunglasses => "Verano: Sombrero de Sol y Gafas",
+            CatAccessory::AutumnScarf => "Otoño: Boina y Bufanda Cálida",
+            CatAccessory::WinterSanta => "Invierno: Gorro y Bufanda Navideña",
+            CatAccessory::HalloweenWitch => "Halloween: Sombrero de Brujo",
+            CatAccessory::PartyCrown => "Especial: Corona Real y Capa",
+        }
+    }
+
+    #[allow(dead_code)]
+    pub fn short_label(self) -> &'static str {
+        match self {
+            CatAccessory::None => "Ninguno",
+            CatAccessory::PropellerHat => "Gorro Cóptero",
+            CatAccessory::SpringFlower => "Primavera (Flores)",
+            CatAccessory::SummerSunglasses => "Verano (Sol/Gafas)",
+            CatAccessory::AutumnScarf => "Otoño (Boina/Bufanda)",
+            CatAccessory::WinterSanta => "Invierno (Navidad)",
+            CatAccessory::HalloweenWitch => "Halloween (Brujo)",
+            CatAccessory::PartyCrown => "Corona Real",
         }
     }
 }
@@ -48,6 +298,8 @@ pub enum PetScale {
 }
 
 impl PetScale {
+    pub const ALL: [PetScale; 3] = [PetScale::Small, PetScale::Normal, PetScale::Large];
+
     pub fn factor(self) -> i32 {
         match self {
             PetScale::Small => 2,  // 40x40 px
@@ -84,15 +336,28 @@ impl PetScale {
             _ => None,
         }
     }
+
+    #[allow(dead_code)]
+    pub fn short_label(self) -> &'static str {
+        match self {
+            PetScale::Small => "Pequeño (40px)",
+            PetScale::Normal => "Normal (60px)",
+            PetScale::Large => "Grande (80px)",
+        }
+    }
 }
 
 /// Preferencias persistentes en `config.json`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Config {
     pub skin: CatSkin,
+    pub eye_color: EyeColor,
+    pub body_build: BodyBuild,
+    pub accessory: CatAccessory,
     pub scale: PetScale,
     pub follow_mouse: bool,
     pub climb_windows: bool,
+    pub sound_enabled: bool,
     pub bed_x: Option<i32>,
     pub bowls_x: Option<i32>,
     pub scratcher_x: Option<i32>,
@@ -102,9 +367,13 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             skin: CatSkin::Black,
+            eye_color: EyeColor::Default,
+            body_build: BodyBuild::Normal,
+            accessory: CatAccessory::None,
             scale: PetScale::Normal,
             follow_mouse: false,
             climb_windows: true,
+            sound_enabled: true,
             bed_x: None,
             bowls_x: None,
             scratcher_x: None,
@@ -149,11 +418,15 @@ impl Config {
             .map(|v| v.to_string())
             .unwrap_or_else(|| "null".to_string());
         format!(
-            "{{\n  \"skin\": \"{}\",\n  \"scale\": \"{}\",\n  \"follow_mouse\": {},\n  \"climb_windows\": {},\n  \"bed_x\": {},\n  \"bowls_x\": {},\n  \"scratcher_x\": {}\n}}\n",
+            "{{\n  \"skin\": \"{}\",\n  \"eye_color\": \"{}\",\n  \"body_build\": \"{}\",\n  \"accessory\": \"{}\",\n  \"scale\": \"{}\",\n  \"follow_mouse\": {},\n  \"climb_windows\": {},\n  \"sound_enabled\": {},\n  \"bed_x\": {},\n  \"bowls_x\": {},\n  \"scratcher_x\": {}\n}}\n",
             self.skin.as_str(),
+            self.eye_color.as_str(),
+            self.body_build.as_str(),
+            self.accessory.as_str(),
             self.scale.as_str(),
             self.follow_mouse,
             self.climb_windows,
+            self.sound_enabled,
             bed,
             bowls,
             scratcher
@@ -167,6 +440,21 @@ impl Config {
                 cfg.skin = skin;
             }
         }
+        if let Some(eye_raw) = extract_json_string(input, "eye_color") {
+            if let Some(eye) = EyeColor::from_str(&eye_raw) {
+                cfg.eye_color = eye;
+            }
+        }
+        if let Some(build_raw) = extract_json_string(input, "body_build") {
+            if let Some(build) = BodyBuild::from_str(&build_raw) {
+                cfg.body_build = build;
+            }
+        }
+        if let Some(acc_raw) = extract_json_string(input, "accessory") {
+            if let Some(acc) = CatAccessory::from_str(&acc_raw) {
+                cfg.accessory = acc;
+            }
+        }
         if let Some(scale_raw) = extract_json_string(input, "scale") {
             if let Some(scale) = PetScale::from_str(&scale_raw) {
                 cfg.scale = scale;
@@ -177,6 +465,9 @@ impl Config {
         }
         if let Some(climb) = extract_json_bool(input, "climb_windows") {
             cfg.climb_windows = climb;
+        }
+        if let Some(sound) = extract_json_bool(input, "sound_enabled") {
+            cfg.sound_enabled = sound;
         }
         cfg.bed_x = extract_json_int(input, "bed_x");
         cfg.bowls_x = extract_json_int(input, "bowls_x");
@@ -232,10 +523,14 @@ mod tests {
     #[test]
     fn round_trip_serialization() {
         let original = Config {
-            skin: CatSkin::White,
+            skin: CatSkin::Calico,
+            eye_color: EyeColor::Heterochromia,
+            body_build: BodyBuild::Chubby,
+            accessory: CatAccessory::PropellerHat,
             scale: PetScale::Large,
             follow_mouse: true,
             climb_windows: false,
+            sound_enabled: false,
             bed_x: Some(1420),
             bowls_x: Some(1610),
             scratcher_x: Some(1290),
@@ -247,11 +542,16 @@ mod tests {
 
     #[test]
     fn malformed_or_partial_json_falls_back_to_defaults() {
-        let parsed = Config::from_json_str("{\"skin\": \"white\", \"bed_x\": null, \"unknown\": 123}");
+        let parsed =
+            Config::from_json_str("{\"skin\": \"white\", \"bed_x\": null, \"unknown\": 123}");
         assert_eq!(parsed.skin, CatSkin::White);
+        assert_eq!(parsed.eye_color, EyeColor::Default);
+        assert_eq!(parsed.body_build, BodyBuild::Normal);
+        assert_eq!(parsed.accessory, CatAccessory::None);
         assert_eq!(parsed.scale, PetScale::Normal);
         assert!(!parsed.follow_mouse);
         assert!(parsed.climb_windows);
+        assert!(parsed.sound_enabled);
         assert_eq!(parsed.bed_x, None);
         assert_eq!(parsed.bowls_x, None);
         assert_eq!(parsed.scratcher_x, None);
@@ -261,8 +561,11 @@ mod tests {
     }
 
     #[test]
-    fn skin_toggle_switches_between_black_and_white() {
-        assert_eq!(CatSkin::Black.toggle(), CatSkin::White);
-        assert_eq!(CatSkin::White.toggle(), CatSkin::Black);
+    fn skin_toggle_cycles_through_all_skins() {
+        let mut s = CatSkin::Black;
+        for _ in 0..CatSkin::ALL.len() {
+            s = s.toggle();
+        }
+        assert_eq!(s, CatSkin::Black);
     }
 }

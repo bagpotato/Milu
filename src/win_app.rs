@@ -8,30 +8,34 @@ use windows_sys::Win32::Graphics::Gdi::{
     DIB_RGB_COLORS, HBITMAP, HDC, HGDIOBJ,
 };
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows_sys::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture};
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+    ReleaseCapture, SetCapture, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT, VK_DOWN, VK_ESCAPE,
+    VK_LEFT, VK_RETURN, VK_RIGHT, VK_SPACE, VK_TAB, VK_UP,
+};
 use windows_sys::Win32::UI::Shell::{
     Shell_NotifyIconW, NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY,
     NOTIFYICONDATAW,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    AppendMenuW, CreateIconIndirect, CreatePopupMenu, CreateWindowExW, DefWindowProcW,
-    DestroyIcon, DestroyMenu, DestroyWindow, DispatchMessageW, FindWindowW, GetMessageW,
-    GetWindowLongPtrW, LoadCursorW, PostMessageW, PostQuitMessage, RegisterClassExW,
-    SetForegroundWindow, SetTimer, SetWindowLongPtrW, SetWindowPos, ShowWindow, TrackPopupMenu,
-    TranslateMessage, UpdateLayeredWindow, CS_DBLCLKS, GWLP_USERDATA, HICON, HMENU, HWND_TOPMOST,
-    ICONINFO, IDC_HAND, MF_CHECKED, MF_SEPARATOR, MF_STRING, MF_UNCHECKED, MSG, SWP_NOACTIVATE,
-    SWP_NOMOVE, SWP_NOSIZE, SW_SHOWNOACTIVATE, TPM_BOTTOMALIGN, TPM_LEFTALIGN, TPM_NONOTIFY,
-    TPM_RETURNCMD, TPM_RIGHTBUTTON, ULW_ALPHA, WM_APP, WM_CLOSE, WM_COMMAND, WM_DESTROY,
-    WM_DISPLAYCHANGE, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONUP, WM_MOUSEMOVE,
-    WM_NULL, WM_RBUTTONUP, WM_SETTINGCHANGE, WM_TIMER, WNDCLASSEXW, WS_EX_LAYERED,
-    WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+    CreateIconIndirect, CreateWindowExW, DefWindowProcW, DestroyIcon, DestroyWindow,
+    DispatchMessageW, FindWindowW, GetMessageW, GetWindowLongPtrW, LoadCursorW, PostMessageW,
+    PostQuitMessage, RegisterClassExW, SetCursor, SetForegroundWindow, SetTimer,
+    SetWindowLongPtrW, SetWindowPos, ShowWindow, SystemParametersInfoW, TranslateMessage,
+    UpdateLayeredWindow, CS_DBLCLKS, GWLP_USERDATA, HICON, HWND_TOPMOST, ICONINFO, IDC_ARROW,
+    IDC_HAND, MSG, SPI_GETCLIENTAREAANIMATION, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_HIDE,
+    SW_SHOW, SW_SHOWNOACTIVATE, ULW_ALPHA, WA_INACTIVE, WM_ACTIVATE, WM_APP, WM_CLOSE,
+    WM_CONTEXTMENU, WM_DESTROY, WM_DISPLAYCHANGE, WM_KEYDOWN, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN,
+    WM_LBUTTONUP, WM_MBUTTONUP, WM_MOUSEMOVE, WM_RBUTTONUP, WM_SETCURSOR, WM_SETTINGCHANGE,
+    WM_TIMER, WNDCLASSEXW, WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
 };
 
-use crate::config::{CatSkin, Config, PetScale};
-use crate::pet_state::{BehaviorState, PetState, StationLayout};
+use crate::config::{BodyBuild, CatAccessory, CatSkin, Config, EyeColor, PetScale};
+use crate::menu::{Menu, MenuAction, MenuModel};
+use crate::pet_state::{BehaviorState, PetState, StationLayout, SCRATCHER_LEDGE_ID};
+use crate::sound::{play_sound, SoundEffect};
 use crate::sprites::{
-    render_bed_frame, render_bowls_frame, render_cat_frame, render_scratcher_frame,
-    render_tray_icon_bgra, AnimKind, RenderFx,
+    render_bed_frame, render_bowls_frame, render_cat_frame_custom, render_scratcher_frame,
+    render_tray_icon_bgra, AnimKind, CatLook, RenderFx,
 };
 use crate::taskbar::{
     current_cursor_pos, detect_window_ledges, query_single_window_rect, TaskbarBounds,
@@ -43,18 +47,7 @@ const TIMER_TICK_MS: u32 = 16; // ~60 FPS
 const WM_TRAY_ICON: u32 = WM_APP + 1;
 const TRAY_UID: u32 = 1001;
 
-const CMD_SKIN_BLACK: usize = 2001;
-const CMD_SKIN_WHITE: usize = 2002;
-const CMD_GO_EAT: usize = 2003;
-const CMD_GO_SCRATCH: usize = 2004;
-const CMD_TOGGLE_SLEEP: usize = 2005;
-const CMD_FOLLOW_MOUSE: usize = 2006;
-const CMD_CLIMB_WINDOWS: usize = 2007;
-const CMD_SCALE_SMALL: usize = 2008;
-const CMD_SCALE_NORMAL: usize = 2009;
-const CMD_SCALE_LARGE: usize = 2010;
-const CMD_RESET_PROPS: usize = 2011;
-const CMD_EXIT: usize = 2012;
+const WM_MOUSELEAVE: u32 = 0x02A3;
 
 fn to_wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
@@ -123,6 +116,14 @@ impl Surface {
         }
     }
 
+    pub fn dc(&self) -> HDC {
+        self.mem_dc
+    }
+
+    pub fn bits_mut(&mut self) -> &mut [u32] {
+        unsafe { std::slice::from_raw_parts_mut(self.bits, (self.width * self.height) as usize) }
+    }
+
     pub fn present(&self, hwnd: HWND, x: i32, y: i32, pixels: &[u32]) {
         let expected = (self.width * self.height) as usize;
         if pixels.len() < expected || hwnd.is_null() {
@@ -130,6 +131,16 @@ impl Surface {
         }
         unsafe {
             copy_nonoverlapping(pixels.as_ptr(), self.bits, expected);
+        }
+        self.present_current(hwnd, x, y);
+    }
+
+    /// Presenta lo que ya hay en el DIB (útil cuando se ha dibujado encima con GDI).
+    pub fn present_current(&self, hwnd: HWND, x: i32, y: i32) {
+        if hwnd.is_null() {
+            return;
+        }
+        unsafe {
 
             let dst_pt = POINT { x, y };
             let win_size = SIZE {
@@ -249,7 +260,7 @@ impl TrayIcon {
         nid.uCallbackMessage = WM_TRAY_ICON;
         nid.hIcon = self.hicon;
 
-        let tip = format!("Milu ({}) - Clic derecho para opciones", skin.display_name());
+        let tip = format!("Milu ({}) - Clic derecho para personalizar", skin.display_name());
         let wide_tip = to_wide(&tip);
         let copy_len = wide_tip.len().min(nid.szTip.len());
         nid.szTip[..copy_len].copy_from_slice(&wide_tip[..copy_len]);
@@ -336,6 +347,8 @@ struct AppState {
     scratcher_frame_idx: usize,
     scratcher_was_active: bool,
     drag: Option<DragSession>,
+    menu: Menu,
+    menu_tick: u32,
 }
 
 fn default_station_positions(
@@ -378,11 +391,27 @@ fn resolve_stations(config: &Config, bounds: TaskbarBounds) -> StationLayout {
 }
 
 impl AppState {
+    fn current_look(&self) -> CatLook {
+        CatLook {
+            skin: self.config.skin,
+            eye_color: self.config.eye_color,
+            body_build: self.config.body_build,
+            accessory: self.config.accessory,
+        }
+    }
+
+    fn flush_pending_sound(&mut self) {
+        if let Some(effect) = self.pet.take_pending_sound() {
+            play_sound(effect, self.config.sound_enabled);
+        }
+    }
+
     fn render_now(&mut self) {
         let scale = self.config.scale.factor();
         let fx = self.pet.render_fx(scale);
-        render_cat_frame(
-            self.config.skin,
+        let look = self.current_look();
+        render_cat_frame_custom(
+            look,
             self.pet.anim_kind(),
             self.pet.frame_idx,
             self.pet.facing_right,
@@ -407,7 +436,12 @@ impl AppState {
 
     fn render_bowls(&mut self) {
         let scale = self.config.scale.factor() as usize;
-        render_bowls_frame(self.pet.food_level, scale, &mut self.prop_buf);
+        render_bowls_frame(
+            self.pet.food_level,
+            self.pet.water_level,
+            scale,
+            &mut self.prop_buf,
+        );
         self.bowls_surface.present(
             self.bowls_hwnd,
             self.stations.bowls_x,
@@ -456,12 +490,42 @@ impl AppState {
     }
 
     fn set_skin(&mut self, skin: CatSkin) {
-        if self.config.skin != skin {
-            self.config.skin = skin;
-            self.tray.update_skin(skin);
-            let _ = self.config.save();
-            self.render_now();
-        }
+        self.config.skin = skin;
+        self.tray.update_skin(skin);
+        let _ = self.config.save();
+        play_sound(SoundEffect::Chirp, self.config.sound_enabled);
+        self.render_menu();
+        self.render_now();
+    }
+
+    fn set_eye_color(&mut self, eye: EyeColor) {
+        self.config.eye_color = eye;
+        let _ = self.config.save();
+        play_sound(SoundEffect::Chirp, self.config.sound_enabled);
+        self.render_menu();
+        self.render_now();
+    }
+
+    fn set_body_build(&mut self, build: BodyBuild) {
+        self.config.body_build = build;
+        let _ = self.config.save();
+        play_sound(SoundEffect::Chirp, self.config.sound_enabled);
+        self.render_menu();
+        self.render_now();
+    }
+
+    fn set_accessory(&mut self, acc: CatAccessory) {
+        self.config.accessory = acc;
+        let pet_size = self.config.scale.pixel_size();
+        self.pet.set_propeller_hat(
+            acc == CatAccessory::PropellerHat,
+            self.bounds,
+            pet_size,
+        );
+        let _ = self.config.save();
+        play_sound(SoundEffect::Chirp, self.config.sound_enabled);
+        self.render_menu();
+        self.render_now();
     }
 
     fn toggle_skin(&mut self) {
@@ -471,6 +535,7 @@ impl AppState {
 
     fn send_cat_to_bed(&mut self) {
         self.pet.send_to_bed(self.bounds);
+        self.flush_pending_sound();
         self.render_now();
     }
 
@@ -480,12 +545,52 @@ impl AppState {
             self.pet.bowls_dirty = false;
             self.render_bowls();
         }
+        self.flush_pending_sound();
+        self.render_menu();
+        self.render_now();
+    }
+
+    fn send_cat_to_drink(&mut self, refill: bool) {
+        self.pet.send_to_drink(refill, self.bounds);
+        if self.pet.bowls_dirty {
+            self.pet.bowls_dirty = false;
+            self.render_bowls();
+        }
+        self.flush_pending_sound();
+        self.render_menu();
+        self.render_now();
+    }
+
+    fn refill_all_bowls(&mut self) {
+        self.pet.refill_bowls(self.bounds);
+        if self.pet.bowls_dirty {
+            self.pet.bowls_dirty = false;
+            self.render_bowls();
+        }
+        self.flush_pending_sound();
+        self.render_menu();
         self.render_now();
     }
 
     fn send_cat_to_scratch(&mut self) {
         self.scratcher_wiggle_timer = 1.0;
         self.pet.send_to_scratch(self.bounds);
+        self.render_now();
+    }
+
+    fn climb_onto_scratcher_top(&mut self) {
+        let pet_size = self.config.scale.pixel_size();
+        let top_ledge = self.stations.scratcher_top_ledge(pet_size, self.bounds);
+        self.pet.current_ledge = Some(SCRATCHER_LEDGE_ID);
+        self.pet.x = (self.stations.scratcher_x
+            + (self.stations.scratcher_w - pet_size) / 2) as f32;
+        self.pet.y = top_ledge.ground_y as f32;
+        self.pet.vx = 0.0;
+        self.pet.vy = 0.0;
+        self.pet.squash = -0.18;
+        self.pet.behavior = BehaviorState::Sitting;
+        self.pet.state_timer = 4.0;
+        play_sound(SoundEffect::Purr, self.config.sound_enabled);
         self.render_now();
     }
 
@@ -529,7 +634,14 @@ impl AppState {
             self.pet.x = self.stations.bed_sleep_x(new_size, self.bounds);
             self.pet.y = self.stations.bed_sleep_y(self.bounds);
         } else if let Some(id) = self.pet.current_ledge {
-            if let Some(seg) = self.ledges.iter().find(|l| l.hwnd_id == id) {
+            if id == SCRATCHER_LEDGE_ID {
+                let seg = self.stations.scratcher_top_ledge(new_size, self.bounds);
+                self.pet.y = seg.ground_y as f32;
+                self.pet.x = self
+                    .pet
+                    .x
+                    .clamp(seg.left as f32, (seg.right - new_size).max(seg.left) as f32);
+            } else if let Some(seg) = self.ledges.iter().find(|l| l.hwnd_id == id) {
                 self.pet.y = seg.ground_y as f32;
                 self.pet.x = self
                     .pet
@@ -548,6 +660,7 @@ impl AppState {
         }
         self.sync_tracked_ledge_rect();
         let _ = self.config.save();
+        self.render_menu();
         self.render_bed();
         self.render_bowls();
         self.render_scratcher(0);
@@ -556,10 +669,13 @@ impl AppState {
     }
 
     fn sync_tracked_ledge_rect(&mut self) {
-        self.tracked_ledge_rect = self
-            .pet
-            .current_ledge
-            .and_then(|id| query_single_window_rect(id).map(|r| (id, r)));
+        self.tracked_ledge_rect = self.pet.current_ledge.and_then(|id| {
+            if id == SCRATCHER_LEDGE_ID {
+                None
+            } else {
+                query_single_window_rect(id).map(|r| (id, r))
+            }
+        });
     }
 
     fn refresh_bounds(&mut self) {
@@ -574,6 +690,13 @@ impl AppState {
             self.render_scratcher(0);
         }
         self.ensure_z_order();
+    }
+
+    fn all_ledges_with_scratcher(&self) -> Vec<WindowLedge> {
+        let pet_size = self.config.scale.pixel_size();
+        let mut all = self.ledges.clone();
+        all.push(self.stations.scratcher_top_ledge(pet_size, self.bounds));
+        all
     }
 
     fn on_tick(&mut self) {
@@ -595,31 +718,33 @@ impl AppState {
             self.ledges = detect_window_ledges(pet_size, self.bounds);
             self.sync_tracked_ledge_rect();
         } else if let Some(id) = self.pet.current_ledge {
-            match query_single_window_rect(id) {
-                Some(new_rect) => {
-                    if let Some((prev_id, prev_rect)) = self.tracked_ledge_rect {
-                        if prev_id == id {
-                            let dx = new_rect.left - prev_rect.left;
-                            let dy = new_rect.top - prev_rect.top;
-                            if dx != 0 || dy != 0 {
-                                for l in &mut self.ledges {
-                                    if l.hwnd_id == id {
-                                        l.left += dx;
-                                        l.right += dx;
-                                        l.top_y += dy;
-                                        l.ground_y += dy;
+            if id != SCRATCHER_LEDGE_ID {
+                match query_single_window_rect(id) {
+                    Some(new_rect) => {
+                        if let Some((prev_id, prev_rect)) = self.tracked_ledge_rect {
+                            if prev_id == id {
+                                let dx = new_rect.left - prev_rect.left;
+                                let dy = new_rect.top - prev_rect.top;
+                                if dx != 0 || dy != 0 {
+                                    for l in &mut self.ledges {
+                                        if l.hwnd_id == id {
+                                            l.left += dx;
+                                            l.right += dx;
+                                            l.top_y += dy;
+                                            l.ground_y += dy;
+                                        }
                                     }
+                                    self.pet.x += dx as f32;
+                                    self.pet.y += dy as f32;
                                 }
-                                self.pet.x += dx as f32;
-                                self.pet.y += dy as f32;
                             }
                         }
+                        self.tracked_ledge_rect = Some((id, new_rect));
                     }
-                    self.tracked_ledge_rect = Some((id, new_rect));
-                }
-                None => {
-                    self.ledges.retain(|l| l.hwnd_id != id);
-                    self.tracked_ledge_rect = None;
+                    None => {
+                        self.ledges.retain(|l| l.hwnd_id != id);
+                        self.tracked_ledge_rect = None;
+                    }
                 }
             }
         } else {
@@ -643,9 +768,12 @@ impl AppState {
             cursor_x,
         );
 
+        self.flush_pending_sound();
+
         if self.pet.bowls_dirty {
             self.pet.bowls_dirty = false;
             self.render_bowls();
+            self.render_menu();
         }
 
         if self.scratcher_wiggle_timer > 0.0 {
@@ -674,148 +802,221 @@ impl AppState {
         }
 
         self.render_now();
-    }
 
-    fn show_context_menu(&mut self) {
-        unsafe {
-            let menu: HMENU = CreatePopupMenu();
-            if menu.is_null() {
-                return;
-            }
-
-            let black_flags = MF_STRING
-                | if self.config.skin == CatSkin::Black {
-                    MF_CHECKED
-                } else {
-                    MF_UNCHECKED
-                };
-            let white_flags = MF_STRING
-                | if self.config.skin == CatSkin::White {
-                    MF_CHECKED
-                } else {
-                    MF_UNCHECKED
-                };
-            let follow_flags = MF_STRING
-                | if self.config.follow_mouse {
-                    MF_CHECKED
-                } else {
-                    MF_UNCHECKED
-                };
-            let climb_flags = MF_STRING
-                | if self.config.climb_windows {
-                    MF_CHECKED
-                } else {
-                    MF_UNCHECKED
-                };
-
-            let sleep_label = if matches!(
-                self.pet.behavior,
-                BehaviorState::Sleeping | BehaviorState::GoingToBed
-            ) {
-                "Despertar a Milu"
-            } else {
-                "Mandar a la cama a dormir"
-            };
-
-            let append = |id: usize, flags: u32, text: &str| {
-                let w = to_wide(text);
-                AppendMenuW(menu, flags, id, w.as_ptr());
-            };
-
-            append(CMD_SKIN_BLACK, black_flags, "Milu Negro");
-            append(CMD_SKIN_WHITE, white_flags, "Milu Blanco");
-            AppendMenuW(menu, MF_SEPARATOR, 0, null());
-            append(CMD_GO_EAT, MF_STRING, "Llamar a comer (rellenar cuenco)");
-            append(CMD_GO_SCRATCH, MF_STRING, "Ir a rascar el rascador");
-            append(CMD_TOGGLE_SLEEP, MF_STRING, sleep_label);
-            append(CMD_FOLLOW_MOUSE, follow_flags, "Seguir al ratón");
-            append(CMD_CLIMB_WINDOWS, climb_flags, "Subirse a las ventanas");
-            AppendMenuW(menu, MF_SEPARATOR, 0, null());
-            append(
-                CMD_SCALE_SMALL,
-                MF_STRING
-                    | if self.config.scale == PetScale::Small {
-                        MF_CHECKED
-                    } else {
-                        MF_UNCHECKED
-                    },
-                "Tamaño: Pequeño (40px)",
-            );
-            append(
-                CMD_SCALE_NORMAL,
-                MF_STRING
-                    | if self.config.scale == PetScale::Normal {
-                        MF_CHECKED
-                    } else {
-                        MF_UNCHECKED
-                    },
-                "Tamaño: Normal (60px)",
-            );
-            append(
-                CMD_SCALE_LARGE,
-                MF_STRING
-                    | if self.config.scale == PetScale::Large {
-                        MF_CHECKED
-                    } else {
-                        MF_UNCHECKED
-                    },
-                "Tamaño: Grande (80px)",
-            );
-            append(
-                CMD_RESET_PROPS,
-                MF_STRING,
-                "Restablecer cama, cuencos y rascador",
-            );
-            AppendMenuW(menu, MF_SEPARATOR, 0, null());
-            append(CMD_EXIT, MF_STRING, "Salir");
-
-            let (cx, cy) = current_cursor_pos().unwrap_or_else(|| self.pet.int_pos());
-            SetForegroundWindow(self.hwnd);
-            let cmd = TrackPopupMenu(
-                menu,
-                TPM_LEFTALIGN | TPM_BOTTOMALIGN | TPM_RIGHTBUTTON | TPM_RETURNCMD | TPM_NONOTIFY,
-                cx,
-                cy,
-                0,
-                self.hwnd,
-                null(),
-            );
-            PostMessageW(self.hwnd, WM_NULL, 0, 0);
-            DestroyMenu(menu);
-
-            if cmd != 0 {
-                self.handle_command(cmd as usize);
+        if self.menu.open {
+            self.menu_tick += 1;
+            if self.menu_tick >= 6 {
+                self.menu_tick = 0;
+                self.render_menu();
             }
         }
     }
 
-    fn handle_command(&mut self, cmd: usize) {
-        match cmd {
-            CMD_SKIN_BLACK => self.set_skin(CatSkin::Black),
-            CMD_SKIN_WHITE => self.set_skin(CatSkin::White),
-            CMD_GO_EAT => self.send_cat_to_eat(true),
-            CMD_GO_SCRATCH => self.send_cat_to_scratch(),
-            CMD_TOGGLE_SLEEP => {
+    fn menu_model(&self) -> MenuModel {
+        MenuModel {
+            look: self.current_look(),
+            scale: self.config.scale,
+            sound: self.config.sound_enabled,
+            follow_mouse: self.config.follow_mouse,
+            climb_windows: self.config.climb_windows,
+            behavior: self.pet.behavior,
+            food_level: self.pet.food_level,
+            water_level: self.pet.water_level,
+            on_scratcher: self.pet.current_ledge == Some(SCRATCHER_LEDGE_ID),
+            anim: self.pet.anim_kind(),
+            frame_idx: self.pet.frame_idx,
+            facing_right: self.pet.facing_right,
+            propeller_phase: self.pet.propeller_phase,
+            animate: animations_enabled(),
+        }
+    }
+
+    fn render_menu(&mut self) {
+        if self.menu.open {
+            let model = self.menu_model();
+            self.menu.render(&model);
+        }
+    }
+
+    fn open_menu(&mut self) {
+        let (cx, cy) = current_cursor_pos().unwrap_or_else(|| self.pet.int_pos());
+        self.menu.place_near(cx, cy);
+        self.menu.open = true;
+        self.menu_tick = 0;
+        self.render_menu();
+        unsafe {
+            ShowWindow(self.menu.hwnd, SW_SHOW);
+            SetWindowPos(
+                self.menu.hwnd,
+                HWND_TOPMOST,
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE,
+            );
+            SetForegroundWindow(self.menu.hwnd);
+        }
+    }
+
+    fn close_menu(&mut self) {
+        if self.menu.open {
+            self.menu.open = false;
+            self.menu.mouse_tracked = false;
+            unsafe {
+                ShowWindow(self.menu.hwnd, SW_HIDE);
+            }
+        }
+    }
+
+    fn apply_action(&mut self, action: MenuAction) {
+        if action.closes_menu() {
+            self.close_menu();
+        }
+        match action {
+            MenuAction::Tab(t) => self.menu.set_tab(t),
+            MenuAction::Skin(skin) => self.set_skin(skin),
+            MenuAction::Eyes(eye) => self.set_eye_color(eye),
+            MenuAction::Build(build) => self.set_body_build(build),
+            MenuAction::Accessory(acc) => self.set_accessory(acc),
+            MenuAction::Scale(scale) => self.set_scale(scale),
+            MenuAction::Eat => self.send_cat_to_eat(false),
+            MenuAction::Drink => self.send_cat_to_drink(false),
+            MenuAction::Refill => self.refill_all_bowls(),
+            MenuAction::Scratch => self.send_cat_to_scratch(),
+            MenuAction::ClimbScratcher => self.climb_onto_scratcher_top(),
+            MenuAction::ToggleSleep => {
                 self.pet.toggle_sleep(self.bounds);
+                self.flush_pending_sound();
                 self.render_now();
             }
-            CMD_FOLLOW_MOUSE => {
+            MenuAction::Sound => {
+                self.config.sound_enabled = !self.config.sound_enabled;
+                let _ = self.config.save();
+                if self.config.sound_enabled {
+                    play_sound(SoundEffect::Purr, true);
+                }
+            }
+            MenuAction::FollowMouse => {
                 self.config.follow_mouse = !self.config.follow_mouse;
                 let _ = self.config.save();
             }
-            CMD_CLIMB_WINDOWS => {
+            MenuAction::ClimbWindows => {
                 self.config.climb_windows = !self.config.climb_windows;
                 let _ = self.config.save();
             }
-            CMD_SCALE_SMALL => self.set_scale(PetScale::Small),
-            CMD_SCALE_NORMAL => self.set_scale(PetScale::Normal),
-            CMD_SCALE_LARGE => self.set_scale(PetScale::Large),
-            CMD_RESET_PROPS => self.reset_stations(),
-            CMD_EXIT => unsafe {
-                DestroyWindow(self.hwnd);
+            MenuAction::ResetProps => self.reset_stations(),
+            // Se cierra con un mensaje para no destruir el estado mientras aún se está usando.
+            MenuAction::Exit => unsafe {
+                PostMessageW(self.hwnd, WM_CLOSE, 0, 0);
             },
-            _ => {}
         }
+        self.render_menu();
+    }
+}
+
+/// Respeta "Mostrar animaciones en Windows" (accesibilidad): si está apagado el panel no se anima.
+fn animations_enabled() -> bool {
+    let mut enabled: i32 = 1;
+    unsafe {
+        SystemParametersInfoW(
+            SPI_GETCLIENTAREAANIMATION,
+            0,
+            (&mut enabled as *mut i32).cast(),
+            0,
+        );
+    }
+    enabled != 0
+}
+
+fn lparam_point(lparam: LPARAM) -> (i32, i32) {
+    let x = (lparam & 0xFFFF) as u16 as i16 as i32;
+    let y = ((lparam >> 16) & 0xFFFF) as u16 as i16 as i32;
+    (x, y)
+}
+
+unsafe extern "system" fn menu_wnd_proc(
+    hwnd: HWND,
+    msg: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
+    let state_ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut AppState;
+    if state_ptr.is_null() {
+        return DefWindowProcW(hwnd, msg, wparam, lparam);
+    }
+    let state = &mut *state_ptr;
+
+    match msg {
+        WM_MOUSEMOVE => {
+            if !state.menu.mouse_tracked {
+                let mut tme = TRACKMOUSEEVENT {
+                    cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32,
+                    dwFlags: TME_LEAVE,
+                    hwndTrack: hwnd,
+                    dwHoverTime: 0,
+                };
+                TrackMouseEvent(&mut tme);
+                state.menu.mouse_tracked = true;
+            }
+            let (x, y) = lparam_point(lparam);
+            let hit = state.menu.hit(x, y);
+            if state.menu.set_hover(hit) {
+                state.render_menu();
+            }
+            0
+        }
+        WM_MOUSELEAVE => {
+            state.menu.mouse_tracked = false;
+            if state.menu.set_hover(None) {
+                state.render_menu();
+            }
+            0
+        }
+        WM_SETCURSOR => {
+            let cursor = if state.menu.hovering() { IDC_HAND } else { IDC_ARROW };
+            SetCursor(LoadCursorW(null_mut(), cursor));
+            1
+        }
+        WM_LBUTTONUP => {
+            let (x, y) = lparam_point(lparam);
+            if let Some(action) = state.menu.hit(x, y).and_then(|i| state.menu.action(i)) {
+                state.apply_action(action);
+            }
+            0
+        }
+        WM_RBUTTONUP => 0,
+        WM_KEYDOWN => {
+            match wparam as u16 {
+                VK_ESCAPE => state.close_menu(),
+                VK_UP | VK_LEFT => {
+                    state.menu.move_focus(-1);
+                    state.render_menu();
+                }
+                VK_DOWN | VK_RIGHT | VK_TAB => {
+                    state.menu.move_focus(1);
+                    state.render_menu();
+                }
+                VK_RETURN | VK_SPACE => {
+                    if let Some(action) = state.menu.focused().and_then(|i| state.menu.action(i)) {
+                        state.apply_action(action);
+                    }
+                }
+                _ => {}
+            }
+            0
+        }
+        WM_ACTIVATE => {
+            if (wparam & 0xFFFF) as u32 == WA_INACTIVE {
+                state.close_menu();
+            }
+            0
+        }
+        WM_DESTROY => {
+            SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
+            0
+        }
+        _ => DefWindowProcW(hwnd, msg, wparam, lparam),
     }
 }
 
@@ -880,11 +1081,13 @@ unsafe extern "system" fn wnd_proc(
                 if drag.moved {
                     let pet_size = state.config.scale.pixel_size();
                     state.ledges = detect_window_ledges(pet_size, state.bounds);
-                    state.pet.end_drag(state.bounds, &state.ledges, pet_size);
+                    let all_ledges = state.all_ledges_with_scratcher();
+                    state.pet.end_drag(state.bounds, &all_ledges, pet_size);
                     state.sync_tracked_ledge_rect();
                 } else {
                     state.pet.pet_click(state.bounds);
                 }
+                state.flush_pending_sound();
                 state.render_now();
             }
             0
@@ -894,21 +1097,14 @@ unsafe extern "system" fn wnd_proc(
             0
         }
         WM_RBUTTONUP => {
-            state.show_context_menu();
+            state.open_menu();
             0
         }
         WM_TRAY_ICON => {
             let event = (lparam as u32) & 0xFFFF;
-            if event == WM_RBUTTONUP {
-                state.show_context_menu();
-            } else if event == WM_LBUTTONDBLCLK {
-                state.toggle_skin();
+            if event == WM_RBUTTONUP || event == WM_CONTEXTMENU || event == WM_LBUTTONDBLCLK {
+                state.open_menu();
             }
-            0
-        }
-        WM_COMMAND => {
-            let cmd = wparam & 0xFFFF;
-            state.handle_command(cmd);
             0
         }
         WM_SETTINGCHANGE | WM_DISPLAYCHANGE => {
@@ -920,9 +1116,14 @@ unsafe extern "system" fn wnd_proc(
             let bed_hwnd = state.bed_hwnd;
             let bowls_hwnd = state.bowls_hwnd;
             let scratcher_hwnd = state.scratcher_hwnd;
+            let menu_hwnd = state.menu.hwnd;
             state.bed_hwnd = null_mut();
             state.bowls_hwnd = null_mut();
             state.scratcher_hwnd = null_mut();
+            state.menu.hwnd = null_mut();
+            if !menu_hwnd.is_null() {
+                DestroyWindow(menu_hwnd);
+            }
             if !bed_hwnd.is_null() {
                 DestroyWindow(bed_hwnd);
             }
@@ -1006,9 +1207,16 @@ unsafe extern "system" fn prop_wnd_proc(
                                     state.render_bowls();
                                 }
                                 PropKind::Scratcher => {
+                                    let dx = nx - state.stations.scratcher_x;
                                     state.stations.scratcher_x = nx;
                                     state.config.scratcher_x = Some(nx);
                                     state.render_scratcher(0);
+                                    // Si Milu está subido encima del rascador, se mueve con él
+                                    if state.pet.current_ledge == Some(SCRATCHER_LEDGE_ID) && dx != 0
+                                    {
+                                        state.pet.x += dx as f32;
+                                        state.render_now();
+                                    }
                                 }
                             }
                         }
@@ -1028,7 +1236,15 @@ unsafe extern "system" fn prop_wnd_proc(
                     } else {
                         match ctx.kind {
                             PropKind::Bed => state.send_cat_to_bed(),
-                            PropKind::Bowls => state.send_cat_to_eat(true),
+                            PropKind::Bowls => {
+                                // Clic sobre los cuencos rellena comida y agua y atiende a Milu si estaba pidiendo
+                                let was_begging =
+                                    matches!(state.pet.behavior, BehaviorState::Begging { .. });
+                                state.refill_all_bowls();
+                                if !was_begging {
+                                    state.send_cat_to_eat(false);
+                                }
+                            }
                             PropKind::Scratcher => state.send_cat_to_scratch(),
                         }
                     }
@@ -1039,7 +1255,7 @@ unsafe extern "system" fn prop_wnd_proc(
         WM_RBUTTONUP => {
             if !ctx.app_ptr.is_null() {
                 let state = &mut *ctx.app_ptr;
-                state.show_context_menu();
+                state.open_menu();
             }
             0
         }
@@ -1052,7 +1268,7 @@ unsafe extern "system" fn prop_wnd_proc(
     }
 }
 
-/// Comprobación rápida sin bucle bloqueante para verificar sprites, rascador, cama, cuencos, física y GDI.
+/// Comprobación rápida sin bucle bloqueante para verificar sprites, rascador, cama, cuencos, sonidos, física y GDI.
 pub fn run_self_check() -> Result<(), String> {
     let cfg = Config::default();
     let pet_size = cfg.scale.pixel_size();
@@ -1061,6 +1277,18 @@ pub fn run_self_check() -> Result<(), String> {
     let bounds = TaskbarBounds::detect(pet_size);
     let stations = resolve_stations(&cfg, bounds);
 
+    // Verificar síntesis WAV en memoria
+    for eff in [
+        SoundEffect::Purr,
+        SoundEffect::MeowBeg,
+        SoundEffect::MeowAngry,
+        SoundEffect::Chirp,
+    ] {
+        if crate::sound::wav_bytes(eff).len() < 512 {
+            return Err("Synthesized WAV buffer unexpectedly small".into());
+        }
+    }
+
     let mut buf = Vec::new();
     let fx = RenderFx {
         squash: -0.1,
@@ -1068,21 +1296,35 @@ pub fn run_self_check() -> Result<(), String> {
         heart_progress: Some(0.4),
         sleep_phase: Some(0.3),
         airborne_vy: None,
+        beg_for_water: Some(false),
+        dizzy_phase: Some(0.2),
+        angry_phase: Some(0.5),
+        propeller_phase: 0.25,
     };
-    for skin in [CatSkin::Black, CatSkin::White] {
+    for skin in CatSkin::ALL {
+        let look = CatLook {
+            skin,
+            eye_color: EyeColor::Heterochromia,
+            body_build: BodyBuild::Fluffy,
+            accessory: CatAccessory::PropellerHat,
+        };
         for (anim, frames) in [
             (AnimKind::Walk, 8),
-            (AnimKind::Idle, 8),
-            (AnimKind::Groom, 6),
+            (AnimKind::Idle, 16),
+            (AnimKind::Groom, 8),
             (AnimKind::Eat, 6),
+            (AnimKind::Drink, 6),
             (AnimKind::Scratch, 8),
             (AnimKind::Sleep, 6),
             (AnimKind::Drag, 6),
             (AnimKind::Fall, 4),
+            (AnimKind::Beg, 6),
+            (AnimKind::Dizzy, 2),
+            (AnimKind::Angry, 2),
         ] {
             for f in 0..frames {
-                render_cat_frame(
-                    skin,
+                render_cat_frame_custom(
+                    look,
                     anim,
                     f,
                     true,
@@ -1090,8 +1332,8 @@ pub fn run_self_check() -> Result<(), String> {
                     cfg.scale.factor() as usize,
                     &mut buf,
                 );
-                render_cat_frame(
-                    skin,
+                render_cat_frame_custom(
+                    look,
                     anim,
                     f,
                     false,
@@ -1114,10 +1356,12 @@ pub fn run_self_check() -> Result<(), String> {
     if buf.len() != (prop_w * prop_h) as usize {
         return Err("Unexpected rendered bed buffer size".into());
     }
-    for lvl in 0..=3 {
-        render_bowls_frame(lvl, cfg.scale.factor() as usize, &mut buf);
-        if buf.len() != (prop_w * prop_h) as usize {
-            return Err("Unexpected rendered bowls buffer size".into());
+    for food_lvl in 0..=3 {
+        for water_lvl in 0..=3 {
+            render_bowls_frame(food_lvl, water_lvl, cfg.scale.factor() as usize, &mut buf);
+            if buf.len() != (prop_w * prop_h) as usize {
+                return Err("Unexpected rendered bowls buffer size".into());
+            }
         }
     }
     for f in 0..4 {
@@ -1136,15 +1380,42 @@ pub fn run_self_check() -> Result<(), String> {
     let mut pet = PetState::new(bounds, pet_size);
     pet.send_to_eat(true, bounds);
     for _ in 0..400 {
-        pet.tick(0.016, bounds, pet_size, stations, &ledges, cfg.climb_windows, false, None);
+        pet.tick(
+            0.016,
+            bounds,
+            pet_size,
+            stations,
+            &ledges,
+            cfg.climb_windows,
+            false,
+            None,
+        );
     }
     pet.send_to_scratch(bounds);
     for _ in 0..400 {
-        pet.tick(0.016, bounds, pet_size, stations, &ledges, cfg.climb_windows, false, None);
+        pet.tick(
+            0.016,
+            bounds,
+            pet_size,
+            stations,
+            &ledges,
+            cfg.climb_windows,
+            false,
+            None,
+        );
     }
     pet.send_to_bed(bounds);
     for _ in 0..400 {
-        pet.tick(0.016, bounds, pet_size, stations, &ledges, cfg.climb_windows, false, None);
+        pet.tick(
+            0.016,
+            bounds,
+            pet_size,
+            stations,
+            &ledges,
+            cfg.climb_windows,
+            false,
+            None,
+        );
     }
 
     println!(
@@ -1168,7 +1439,10 @@ pub fn run_app() -> Result<(), String> {
     let bounds = TaskbarBounds::detect(pet_size);
     let stations = resolve_stations(&config, bounds);
     let ledges = detect_window_ledges(pet_size, bounds);
-    let pet = PetState::new(bounds, pet_size);
+    let mut pet = PetState::new(bounds, pet_size);
+    if config.accessory == CatAccessory::PropellerHat {
+        pet.set_propeller_hat(true, bounds, pet_size);
+    }
 
     let surface = Surface::new(pet_size, pet_size)?;
     let bed_surface = Surface::new(prop_w, prop_h)?;
@@ -1233,7 +1507,45 @@ pub fn run_app() -> Result<(), String> {
             return Err("RegisterClassExW (prop) failed".into());
         }
 
+        let menu_class = to_wide("MiluMenuPanel");
+        let wc_menu = WNDCLASSEXW {
+            cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32,
+            style: 0,
+            lpfnWndProc: Some(menu_wnd_proc),
+            cbClsExtra: 0,
+            cbWndExtra: 0,
+            hInstance: hinstance,
+            hIcon: null_mut(),
+            hCursor: LoadCursorW(null_mut(), IDC_ARROW),
+            hbrBackground: null_mut(),
+            lpszMenuName: null(),
+            lpszClassName: menu_class.as_ptr(),
+            hIconSm: null_mut(),
+        };
+        if RegisterClassExW(&wc_menu) == 0 {
+            return Err("RegisterClassExW (menu) failed".into());
+        }
+
         let ex_style = WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW;
+
+        let menu_title = to_wide("Milu");
+        let menu_hwnd = CreateWindowExW(
+            ex_style,
+            menu_class.as_ptr(),
+            menu_title.as_ptr(),
+            WS_POPUP,
+            0,
+            0,
+            1,
+            1,
+            null_mut(),
+            null_mut(),
+            hinstance,
+            null(),
+        );
+        if menu_hwnd.is_null() {
+            return Err("CreateWindowExW (menu) failed".into());
+        }
 
         let bed_hwnd = CreateWindowExW(
             ex_style,
@@ -1342,6 +1654,8 @@ pub fn run_app() -> Result<(), String> {
             scratcher_frame_idx: 0,
             scratcher_was_active: false,
             drag: None,
+            menu: Menu::new(menu_hwnd),
+            menu_tick: 0,
         });
         state.render_bed();
         state.render_bowls();
@@ -1350,6 +1664,7 @@ pub fn run_app() -> Result<(), String> {
 
         let state_ptr = Box::into_raw(state);
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, state_ptr as isize);
+        SetWindowLongPtrW(menu_hwnd, GWLP_USERDATA, state_ptr as isize);
 
         let bed_ctx = Box::into_raw(Box::new(PropCtx {
             app_ptr: state_ptr,

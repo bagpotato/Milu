@@ -1,7 +1,9 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod config;
+mod menu;
 mod pet_state;
+mod sound;
 mod sprites;
 mod taskbar;
 mod win_app;
