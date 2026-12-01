@@ -65,7 +65,7 @@ cargo run --release -- --check
 
 ### Windows Installer (`.msi`)
 
-You can install Milu using `Milu-0.1.0-x64.msi` (per-user installation in `%LocalAppData%\Programs\Milu`, no admin rights required, creates Start Menu & Desktop shortcuts), or build the `.msi` directly from source on Windows:
+You can install Milu using `Milu-0.2.0-x64.msi` (per-user installation in `%LocalAppData%\Programs\Milu`, no admin rights required, creates Start Menu & Desktop shortcuts), or build the `.msi` directly from source on Windows:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\installer\build_msi.ps1

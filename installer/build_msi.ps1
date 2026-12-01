@@ -5,7 +5,7 @@ param(
 $ErrorActionPreference = "Stop"
 
 $RootDir = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
-$ProductVersion = "0.1.0"
+$ProductVersion = "0.2.0"
 $MsiName = "Milu-$ProductVersion-x64.msi"
 $MsiOutPath = Join-Path $RootDir $MsiName
 
@@ -353,7 +353,8 @@ public static class MiluMsiBuilder
     {
         int exeSize = (int)new FileInfo(exePath).Length;
         string packageCode = "{" + Guid.NewGuid().ToString().ToUpperInvariant() + "}";
-        string productCode = "{8A7B4F20-9C3E-4D1A-B8E2-510C9A4E0100}";
+        // El ProductCode cambia en cada versión para que el .msi actualice la anterior (major upgrade).
+        string productCode = "{DA31398B-548B-45EB-9D83-C0AEC244A179}";
         string upgradeCode = "{3F91D2A4-6E8B-4C50-9A12-7D4E8B2C0001}";
 
         uint hDb = 0;
